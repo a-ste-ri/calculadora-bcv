@@ -1,0 +1,1496 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Calc BCV" />
+  <meta name="description" content="Calculadora en tiempo real con tasa oficial BCV, conversor directo USD/VES y calculadora de pagos mixtos con vuelto." />
+  <title>Calculadora BCV & Pagos Mixtos</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              400: '#34d399',
+              500: '#10b981',
+              600: '#059669',
+              900: '#064e3b',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+
+  <!-- Iconos Phosphor Icons -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+  <!-- Manifest y Service Worker PWA -->
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.svg" />
+  <link id="pwa-manifest" rel="manifest" href="" />
+
+  <style>
+    /* Ajustes nativos móviles */
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Inter', sans-serif;
+      overscroll-behavior-y: contain;
+    }
+    /* Ocultar flechas en inputs numéricos */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+    /* Animación suave de pulso para estado en vivo */
+    @keyframes pulse-ring {
+      0% { transform: scale(0.85); opacity: 0.8; }
+      70% { transform: scale(1.6); opacity: 0; }
+      100% { transform: scale(1.6); opacity: 0; }
+    }
+    .live-dot::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background-color: #10b981;
+      animation: pulse-ring 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+    /* Barra de desplazamiento limpia */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col items-center justify-start transition-colors duration-200">
+
+  <!-- Contenedor principal estilo App Móvil -->
+  <div class="w-full max-w-md min-h-screen bg-slate-50 dark:bg-slate-900 shadow-2xl flex flex-col relative pb-24">
+
+    <!-- Notificación Toast Flotante -->
+    <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2 w-[90%] max-w-sm">
+      <div class="bg-slate-900/95 dark:bg-slate-800/95 backdrop-blur-md text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700/60 flex items-center gap-3 text-sm font-medium">
+        <i id="toast-icon" class="ph-fill ph-check-circle text-emerald-400 text-xl shrink-0"></i>
+        <span id="toast-message">Acción completada</span>
+      </div>
+    </div>
+
+    <!-- HEADER FINTECH / BANCARIO -->
+    <header class="sticky top-0 z-30 bg-white/85 dark:bg-slate-900/85 backdrop-blur-lg border-b border-slate-200/80 dark:border-slate-800/80 px-4 pt-4 pb-3">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
+            <i class="ph-bold ph-currency-dollar text-xl"></i>
+          </div>
+          <div>
+            <h1 class="text-base font-extrabold tracking-tight leading-tight">BCV & Pagos Mixtos</h1>
+            <div class="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <span id="status-indicator" class="relative w-2 h-2 rounded-full bg-emerald-500 live-dot inline-block"></span>
+              <span id="rate-source-label">Sincronizado</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <!-- Botón Instalar PWA (visible si el navegador lo soporta) -->
+          <button id="btn-install-pwa" onclick="installPWA()" class="hidden p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 active:scale-95 transition" title="Instalar App">
+            <i class="ph-bold ph-download-simple text-lg"></i>
+          </button>
+
+          <!-- Botón Tema Oscuro / Claro -->
+          <button onclick="toggleTheme()" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 active:scale-95 transition" aria-label="Cambiar tema">
+            <i id="theme-icon" class="ph-bold ph-sun text-lg"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- TARJETA TASA BCV OFICIAL -->
+      <div class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 dark:from-slate-800 dark:via-slate-800/90 dark:to-emerald-950/60 text-white rounded-2xl p-3.5 shadow-md border border-slate-700/50 relative overflow-hidden">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 mb-1 flex-wrap">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">Tasa Oficial BCV</span>
+              <!-- Selector rápido USD / EUR BCV -->
+              <div class="inline-flex rounded-lg bg-white/10 p-0.5">
+                <button id="btn-curr-usd" onclick="switchBaseCurrency('USD')" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500 text-slate-950 transition">
+                  USD ($)
+                </button>
+                <button id="btn-curr-eur" onclick="switchBaseCurrency('EUR')" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold text-slate-300 hover:text-white transition">
+                  EUR (€)
+                </button>
+              </div>
+              <span id="manual-badge" class="hidden text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/30">Manual</span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="rate-unit-label" class="text-xs text-slate-400 font-medium">1 USD =</span>
+              <span id="display-rate" class="text-2xl font-extrabold font-mono tracking-tight text-white">--,--</span>
+              <span class="text-xs font-bold text-emerald-400">Bs.</span>
+            </div>
+            <div id="valor-date-text" class="text-[10px] text-emerald-300/90 font-medium mt-0.5 truncate">
+              Fecha Valor: --
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <!-- Editar tasa o pegar bloque BCV -->
+            <button onclick="openRateModal()" class="p-2.5 rounded-xl bg-white/10 hover:bg-white/15 active:scale-95 transition text-slate-200" title="Editar o pegar datos BCV">
+              <i class="ph-bold ph-pencil-simple text-lg"></i>
+            </button>
+            <!-- Refrescar desde BCV anti-CORS -->
+            <button id="btn-refresh-rate" onclick="fetchBCVRate(true)" class="p-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 transition text-slate-950 font-bold shadow-sm" title="Actualizar tasa BCV">
+              <i id="refresh-icon" class="ph-bold ph-arrows-clockwise text-lg"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Desglose exacto de divisas del BCV (EUR, CNY, TRY, RUB, USD) -->
+        <div id="bcv-all-currencies-bar" class="mt-2.5 pt-2 border-t border-white/10 grid grid-cols-5 gap-1 text-center font-mono">
+          <div class="bg-white/5 rounded-lg py-1 px-0.5">
+            <div class="text-[9px] text-slate-400 font-sans font-bold">EUR</div>
+            <div id="bcv-val-eur" class="text-[10px] font-bold text-slate-100 truncate">1.005,04181727</div>
+          </div>
+          <div class="bg-white/5 rounded-lg py-1 px-0.5">
+            <div class="text-[9px] text-slate-400 font-sans font-bold">CNY</div>
+            <div id="bcv-val-cny" class="text-[10px] font-bold text-slate-100 truncate">140,06632888</div>
+          </div>
+          <div class="bg-white/5 rounded-lg py-1 px-0.5">
+            <div class="text-[9px] text-slate-400 font-sans font-bold">TRY</div>
+            <div id="bcv-val-try" class="text-[10px] font-bold text-slate-100 truncate">18,33018571</div>
+          </div>
+          <div class="bg-white/5 rounded-lg py-1 px-0.5">
+            <div class="text-[9px] text-slate-400 font-sans font-bold">RUB</div>
+            <div id="bcv-val-rub" class="text-[10px] font-bold text-slate-100 truncate">11,21148804</div>
+          </div>
+          <div class="bg-emerald-500/15 border border-emerald-500/30 rounded-lg py-1 px-0.5">
+            <div class="text-[9px] text-emerald-300 font-sans font-bold">USD</div>
+            <div id="bcv-val-usd" class="text-[10px] font-extrabold text-emerald-300 truncate">939,91510000</div>
+          </div>
+        </div>
+
+        <div class="mt-2 pt-1.5 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-300">
+          <span id="last-updated-text" class="truncate">Conectando con bcv.org.ve...</span>
+          <a href="https://www.bcv.org.ve/" target="_blank" rel="noopener noreferrer" class="text-emerald-400 hover:underline shrink-0 ml-2 flex items-center gap-0.5 font-semibold">
+            <span>BCV</span>
+            <i class="ph-bold ph-arrow-up-right text-xs"></i>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <!-- CONTENIDO PRINCIPAL POR PESTAÑAS -->
+    <main class="flex-1 px-4 pt-4 space-y-4">
+
+      <!-- ==================================================== -->
+      <!-- VISTA 1: CALCULADORA ARITMÉTICA + CONVERSOR BCV      -->
+      <!-- ==================================================== -->
+      <section id="view-converter" class="space-y-3">
+        <div class="bg-white dark:bg-slate-800/70 rounded-3xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-700/60 space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Calculadora BCV</span>
+              <!-- Dirección de cálculo: Divisa -> Bs o Bs -> Divisa -->
+              <button id="btn-calc-dir" onclick="toggleCalcDirection()" class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[11px] font-extrabold flex items-center gap-1 active:scale-95 transition">
+                <span id="calc-dir-label">USD → Bs.</span>
+                <i class="ph-bold ph-arrows-left-right"></i>
+              </button>
+            </div>
+            <button onclick="sendToMixedPayment()" class="text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-xl flex items-center gap-1 shadow-sm active:scale-95 transition">
+              <span>Cobrar / Mixto</span>
+              <i class="ph-bold ph-arrow-right"></i>
+            </button>
+          </div>
+
+          <!-- Pantalla Dual de la Calculadora -->
+          <div class="bg-slate-100 dark:bg-slate-900/95 rounded-2xl p-3.5 border border-slate-200/80 dark:border-slate-800 space-y-1.5">
+            <!-- Expresión matemática -->
+            <div class="flex items-center justify-between text-xs font-mono text-slate-400 min-h-[18px]">
+              <span id="calc-expression" class="truncate">0</span>
+              <button onclick="copyCalcResult()" class="text-slate-400 hover:text-emerald-500 flex items-center gap-1 shrink-0 ml-2">
+                <i class="ph-bold ph-copy"></i> Copiar
+              </button>
+            </div>
+
+            <!-- Resultado Principal -->
+            <div class="flex items-baseline justify-between gap-2">
+              <span id="calc-primary-symbol" class="text-xl font-extrabold text-emerald-500">$</span>
+              <div id="calc-primary-display" class="text-3xl font-extrabold font-mono text-slate-900 dark:text-white tracking-tight truncate">
+                0.00
+              </div>
+            </div>
+
+            <!-- Equivalente Convertido en Tiempo Real -->
+            <div class="pt-1.5 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between">
+              <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Equivalente BCV:</span>
+              <div class="flex items-baseline gap-1 font-mono font-extrabold text-lg text-blue-600 dark:text-blue-400">
+                <span id="calc-secondary-symbol">Bs.</span>
+                <span id="calc-secondary-display">0,00</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Atajos rápidos comerciales -->
+          <div class="grid grid-cols-4 gap-1.5">
+            <button onclick="calcQuickAdd(1)" class="py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-xs font-bold font-mono text-slate-700 dark:text-slate-300 active:scale-95 transition">+1</button>
+            <button onclick="calcQuickAdd(5)" class="py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-xs font-bold font-mono text-slate-700 dark:text-slate-300 active:scale-95 transition">+5</button>
+            <button onclick="calcQuickAdd(10)" class="py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 text-xs font-bold font-mono text-slate-700 dark:text-slate-300 active:scale-95 transition">+10</button>
+            <button onclick="calcApplyTax()" class="py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-xs font-extrabold font-mono text-amber-600 dark:text-amber-400 active:scale-95 transition">+16% IVA</button>
+          </div>
+
+          <!-- Teclado Aritmético Completo (+, -, ×, ÷, %) -->
+          <div class="grid grid-cols-4 gap-2 select-none">
+            <button onclick="calcClear()" class="py-3 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 font-extrabold text-base active:scale-95 transition">C</button>
+            <button onclick="calcBackspace()" class="py-3 rounded-2xl bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-extrabold text-base flex items-center justify-center active:scale-95 transition"><i class="ph-bold ph-backspace text-lg"></i></button>
+            <button onclick="calcAppend('%')" class="py-3 rounded-2xl bg-slate-200/80 dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 font-extrabold text-base active:scale-95 transition">%</button>
+            <button onclick="calcAppend('/')" class="py-3 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-extrabold text-lg active:scale-95 transition">÷</button>
+
+            <button onclick="calcAppend('7')" class="py-3 rounded-2xl bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-200 dark:hover:bg-slate-800 font-extrabold font-mono text-lg active:scale-95 transition">7</button>
+            <button onclick="calcAppend('8')" class="py-3 rounded-2xl bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-200 dark:hover:bg-slate-800 font-extrabold font-mono text-lg active:scale-95 transition">8</button>
+            <button onclick="calcAppend('9')" class="py-3 rounded-2xl bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-200 dark:hover:bg-slate-800 font-extrabold font-mono text-lg active:scale-95 transition">9</button>
+            <button onclick="calcAppend('*')" class="py-3 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-extrabold text-lg active:scale-95 transition">×</button>
+
+            <button onclick="calcAppend('4')" class="py-3 rounded-2xl bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-200 dark:hover:bg-slate-800 font-extrabold font-mono text-lg active:scale-95 transition">4</button>
+            <button onclick="calcAppend('5')" class="py-3 rounded-2xl bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-200 dark:hover:bg-slate-800 font-extrabold font-mono text-lg active:scale-95 transition">5</button>
+            <button onclick="calcAppend('6')" class="py-3 rounded-2xl bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-200 dark:hover:bg-slate-800 font-extrabold font-mono text-lg active:scale-95 transition">6</button>
+            <button onclick="calcAppend('-')" class="py-3 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-extrabold text-lg active:scale-95 transition">−</button>
+
+            <button onclick="calcAppend('1')" class="py-3 rounded-2xl bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-200 dark:hover:bg-slate-800 font-extrabold font-mono text-lg active:scale-95 transition">1</button>
+            <button onclick="calcAppend('2')" class="py-3 rounded-2xl bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-200 dark:hover:bg-slate-800 font-extrabold font-mono text-lg active:scale-95 transition">2</button>
+            <button onclick="calcAppend('3')" class="py-3 rounded-2xl bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-200 dark:hover:bg-slate-800 font-extrabold font-mono text-lg active:scale-95 transition">3</button>
+            <button onclick="calcAppend('+')" class="py-3 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-extrabold text-lg active:scale-95 transition">+</button>
+
+            <button onclick="calcAppend('00')" class="py-3 rounded-2xl bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-200 dark:hover:bg-slate-800 font-extrabold font-mono text-base active:scale-95 transition">00</button>
+            <button onclick="calcAppend('0')" class="py-3 rounded-2xl bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-200 dark:hover:bg-slate-800 font-extrabold font-mono text-lg active:scale-95 transition">0</button>
+            <button onclick="calcAppend('.')" class="py-3 rounded-2xl bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-200 dark:hover:bg-slate-800 font-extrabold font-mono text-lg active:scale-95 transition">.</button>
+            <button onclick="calcEquals()" class="py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xl shadow-md shadow-emerald-500/20 active:scale-95 transition">=</button>
+          </div>
+
+          <!-- Guardar en historial -->
+          <button onclick="saveConversionToHistory()" class="w-full py-2.5 rounded-2xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-bold text-xs active:scale-[0.99] transition flex items-center justify-center gap-1.5">
+            <i class="ph-bold ph-bookmark-simple text-sm text-emerald-400"></i>
+            Guardar cálculo en historial
+          </button>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- VISTA 2: CALCULADORA DE PAGOS MIXTOS       -->
+      <!-- ========================================== -->
+      <section id="view-mixed" class="hidden space-y-4">
+        <div class="bg-white dark:bg-slate-800/70 rounded-3xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-700/60 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-extrabold text-slate-800 dark:text-white flex items-center gap-1.5">
+                <i class="ph-fill ph-split-horizontal text-emerald-500 text-lg"></i>
+                Calculadora de Pago Mixto
+              </h2>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Combina efectivo/Zelle ($) y Pago Móvil/Punto (Bs)</p>
+            </div>
+            <button onclick="clearMixed()" class="text-xs font-semibold text-rose-500 hover:bg-rose-500/10 px-2.5 py-1.5 rounded-xl transition">
+              Reiniciar
+            </button>
+          </div>
+
+          <!-- 1. TOTAL DE LA CUENTA -->
+          <div class="bg-slate-100 dark:bg-slate-900/90 rounded-2xl p-3.5 border-2 border-transparent focus-within:border-emerald-500 transition">
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="mix-total" class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                1. Total de la cuenta
+              </label>
+              <!-- Selector moneda del total -->
+              <div class="inline-flex rounded-xl bg-slate-200/80 dark:bg-slate-800 p-0.5">
+                <button id="btn-total-usd" onclick="setMixedTotalCurrency('USD')" class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm transition">
+                  USD ($)
+                </button>
+                <button id="btn-total-ves" onclick="setMixedTotalCurrency('VES')" class="px-2.5 py-1 rounded-lg text-xs font-extrabold text-slate-500 dark:text-slate-400 transition">
+                  Bs.
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="mix-total-symbol" class="text-2xl font-bold text-emerald-500">$</span>
+              <input
+                id="mix-total"
+                type="number"
+                inputmode="decimal"
+                step="any"
+                placeholder="0.00"
+                oninput="calculateMixedPayment()"
+                class="w-full bg-transparent text-3xl font-extrabold font-mono text-slate-900 dark:text-white focus:outline-none"
+              />
+            </div>
+            <div id="mix-total-equiv" class="mt-1 text-xs font-mono text-slate-500 dark:text-slate-400">
+              Equivale a: Bs. 0,00
+            </div>
+          </div>
+
+          <!-- 2. ABONO / PAGO PARCIAL -->
+          <div class="bg-slate-100 dark:bg-slate-900/90 rounded-2xl p-3.5 border-2 border-transparent focus-within:border-blue-500 transition">
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="mix-paid" class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                2. Monto que entregan / abonan
+              </label>
+              <!-- Selector moneda del abono -->
+              <div class="inline-flex rounded-xl bg-slate-200/80 dark:bg-slate-800 p-0.5">
+                <button id="btn-paid-usd" onclick="setMixedPaidCurrency('USD')" class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm transition">
+                  En $
+                </button>
+                <button id="btn-paid-ves" onclick="setMixedPaidCurrency('VES')" class="px-2.5 py-1 rounded-lg text-xs font-extrabold text-slate-500 dark:text-slate-400 transition">
+                  En Bs.
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="mix-paid-symbol" class="text-2xl font-bold text-blue-500">$</span>
+              <input
+                id="mix-paid"
+                type="number"
+                inputmode="decimal"
+                step="any"
+                placeholder="0.00"
+                oninput="calculateMixedPayment()"
+                class="w-full bg-transparent text-3xl font-extrabold font-mono text-slate-900 dark:text-white focus:outline-none"
+              />
+            </div>
+            <!-- Botones rápidos de billetes USD o limpiar -->
+            <div id="mix-quick-bills" class="mt-2 flex items-center gap-1.5 flex-wrap">
+              <button onclick="setQuickPaid(5)" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold font-mono active:scale-95">$5</button>
+              <button onclick="setQuickPaid(10)" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold font-mono active:scale-95">$10</button>
+              <button onclick="setQuickPaid(20)" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold font-mono active:scale-95">$20</button>
+              <button onclick="setQuickPaid(50)" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold font-mono active:scale-95">$50</button>
+              <button onclick="setQuickPaid(100)" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold font-mono active:scale-95">$100</button>
+            </div>
+          </div>
+
+          <!-- 3. RESULTADO DINÁMICO: RESTANTE O VUELTO -->
+          <div id="mix-result-card" class="rounded-2xl p-4 bg-gradient-to-br from-emerald-500/15 to-teal-500/10 border border-emerald-500/30 transition-all">
+            <div class="flex items-center justify-between mb-1">
+              <span id="mix-result-badge" class="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                Restante por pagar
+              </span>
+              <span id="mix-status-pill" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">
+                Pendiente
+              </span>
+            </div>
+
+            <!-- Monto principal restante/vuelto -->
+            <div class="mt-1 space-y-1">
+              <div class="flex items-baseline justify-between">
+                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">En Bolívares:</span>
+                <span id="mix-res-ves" class="text-2xl font-extrabold font-mono text-slate-900 dark:text-white">Bs. 0,00</span>
+              </div>
+              <div class="flex items-baseline justify-between">
+                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">En Dólares:</span>
+                <span id="mix-res-usd" class="text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400">$ 0.00</span>
+              </div>
+            </div>
+
+            <!-- Opción de Vuelto Mixto (cuando pagan de más) -->
+            <div id="change-helper-box" class="hidden mt-3 pt-3 border-t border-amber-500/25">
+              <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                  <i class="ph-bold ph-hand-coins"></i> Calculadora de Vuelto:
+                </span>
+                <button onclick="toggleChangeMode()" id="btn-change-mode" class="underline font-semibold text-amber-600 dark:text-amber-300">
+                  Dar vuelto combinado
+                </button>
+              </div>
+              <div id="change-split-controls" class="hidden space-y-2 mt-2 bg-white/60 dark:bg-slate-900/60 p-2.5 rounded-xl">
+                <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-300 block">
+                  ¿Cuánto vuelto entregas en efectivo ($)?
+                </label>
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-bold text-emerald-500">$</span>
+                  <input
+                    id="mix-change-usd-given"
+                    type="number"
+                    inputmode="decimal"
+                    step="any"
+                    placeholder="0.00"
+                    oninput="calculateMixedPayment()"
+                    class="w-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 rounded-lg text-base font-bold font-mono focus:outline-none"
+                  />
+                </div>
+                <div class="flex justify-between items-center text-xs pt-1">
+                  <span class="text-slate-500 dark:text-slate-400">Completar vuelto en Bs:</span>
+                  <span id="mix-change-ves-rem" class="font-extrabold font-mono text-amber-600 dark:text-amber-400">Bs. 0,00</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Botones de Acción: Copiar WhatsApp y Guardar -->
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="saveMixedToHistory()" class="py-3 px-3 rounded-2xl bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold text-xs active:scale-95 transition flex items-center justify-center gap-1.5">
+              <i class="ph-bold ph-clock-counter-clockwise text-base"></i>
+              Guardar Cuenta
+            </button>
+            <button onclick="copyWhatsAppSummary()" class="py-3 px-3 rounded-2xl bg-[#25D366] hover:bg-[#20bd5a] text-slate-950 font-extrabold text-xs shadow-md shadow-emerald-500/20 active:scale-95 transition flex items-center justify-center gap-1.5">
+              <i class="ph-bold ph-whatsapp-logo text-base"></i>
+              Copiar WhatsApp
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- VISTA 3: HISTORIAL DEL DÍA                 -->
+      <!-- ========================================== -->
+      <section id="view-history" class="hidden space-y-3">
+        <div class="flex items-center justify-between px-1">
+          <div>
+            <h2 class="text-sm font-extrabold">Historial Reciente</h2>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Cálculos guardados en este dispositivo</p>
+          </div>
+          <button onclick="clearHistory()" class="text-xs font-semibold text-rose-500 hover:bg-rose-500/10 px-3 py-1.5 rounded-xl transition">
+            Borrar todo
+          </button>
+        </div>
+
+        <div id="history-list" class="space-y-2.5">
+          <!-- Renderizado dinámicamente -->
+        </div>
+      </section>
+
+    </main>
+
+    <!-- NAVEGACIÓN INFERIOR ESTILO APP NATIVA -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border-t border-slate-200/80 dark:border-slate-800/80 px-4 py-2 flex items-center justify-around">
+      <button onclick="switchTab('converter')" id="nav-converter" class="flex-1 flex flex-col items-center justify-center py-1.5 rounded-2xl text-emerald-600 dark:text-emerald-400 font-bold transition">
+        <i class="ph-fill ph-arrows-left-right text-xl mb-0.5"></i>
+        <span class="text-[11px]">Conversor</span>
+      </button>
+
+      <button onclick="switchTab('mixed')" id="nav-mixed" class="flex-1 flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-400 dark:text-slate-500 hover:text-slate-600 font-semibold transition relative">
+        <i class="ph-bold ph-split-horizontal text-xl mb-0.5"></i>
+        <span class="text-[11px]">Pago Mixto</span>
+      </button>
+
+      <button onclick="switchTab('history')" id="nav-history" class="flex-1 flex flex-col items-center justify-center py-1.5 rounded-2xl text-slate-400 dark:text-slate-500 hover:text-slate-600 font-semibold transition relative">
+        <i class="ph-bold ph-clock-counter-clockwise text-xl mb-0.5"></i>
+        <span class="text-[11px]">Historial</span>
+        <span id="history-badge" class="hidden absolute top-1 right-6 w-2 h-2 rounded-full bg-emerald-500"></span>
+      </button>
+    </nav>
+
+  </div>
+
+  <!-- MODAL PARA EDITAR O SIMULAR TASA BCV -->
+  <div id="rate-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold">Ajustar o Pegar Datos BCV</h3>
+        <button onclick="closeRateModal()" class="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500">
+          <i class="ph-bold ph-x text-lg"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-500 dark:text-slate-400">
+        Ingresa la tasa manualmente o pega aquí el texto/HTML copiado directamente desde el BCV para extraer USD, EUR y Fecha Valor al instante.
+      </p>
+      <div class="bg-slate-100 dark:bg-slate-800 rounded-2xl p-3 border-2 border-emerald-500/50">
+        <label class="text-[11px] font-bold uppercase text-slate-400 block mb-1">Tasa Bs. por 1 <span id="modal-curr-label">USD</span></label>
+        <input
+          id="manual-rate-input"
+          type="number"
+          inputmode="decimal"
+          step="any"
+          placeholder="Ej: 939.9151"
+          class="w-full bg-transparent text-2xl font-extrabold font-mono text-slate-900 dark:text-white focus:outline-none"
+        />
+      </div>
+      <div class="bg-slate-100 dark:bg-slate-800/80 rounded-2xl p-3 border border-slate-200 dark:border-slate-700">
+        <label class="text-[11px] font-bold uppercase text-slate-400 block mb-1">Pegar texto o HTML del BCV (opcional)</label>
+        <textarea
+          id="bcv-raw-paste-input"
+          rows="3"
+          placeholder="Ej: EUR 1.005,04181727 ... USD 939,91510000 Fecha Valor: Jueves, 17 Diciembre 2026"
+          oninput="parsePastedBCVBlock(this.value)"
+          class="w-full bg-transparent text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none resize-none"
+        ></textarea>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="restoreAutoRate()" class="flex-1 py-3 rounded-2xl bg-slate-200 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 active:scale-95 transition">
+          Usar Auto BCV
+        </button>
+        <button onclick="saveManualRate()" class="flex-1 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-xs font-extrabold text-slate-950 active:scale-95 transition">
+          Aplicar Tasa
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LÓGICA COMPLETA DE LA APLICACIÓN -->
+  <script>
+    // =========================================================================
+    // 1. CONFIGURACIÓN PWA (MANIFEST DINÁMICO E INSTALACIÓN)
+    // =========================================================================
+    (function setupPWA() {
+      const manifest = {
+        name: "Calculadora BCV & Pagos Mixtos",
+        short_name: "Calc BCV",
+        start_url: ".",
+        display: "standalone",
+        background_color: "#0f172a",
+        theme_color: "#10b981",
+        description: "Conversor BCV en tiempo real y calculadora de pagos mixtos USD/VES",
+        icons: [
+          {
+            src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%2310b981'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='bold' font-size='260' fill='%23064e3b'%3E%24%3C/text%3E%3C/svg%3E",
+            sizes: "512x512",
+            type: "image/svg+xml"
+          }
+        ]
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+      const manifestURL = URL.createObjectURL(blob);
+      document.getElementById('pwa-manifest').setAttribute('href', manifestURL);
+    })();
+
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById('btn-install-pwa').classList.remove('hidden');
+    });
+
+    async function installPWA() {
+      if (!deferredPrompt) {
+        showToast('Usa "Agregar a pantalla de inicio" en tu navegador', 'info');
+        return;
+      }
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') {
+        document.getElementById('btn-install-pwa').classList.add('hidden');
+        showToast('¡App instalada correctamente!', 'success');
+      }
+      deferredPrompt = null;
+    }
+
+    // =========================================================================
+    // 2. ESTADO GLOBAL Y ALMACENAMIENTO LOCAL
+    // =========================================================================
+    const SHEET_ID = '1CMuDVdvABQXzRXPPzgANHUIIMcwofMH8lB1-QU0zZao';
+    const SHEET_NAME = 'BCVBINANCE';
+
+    const STORAGE_KEYS = {
+      USD_RATE: 'bcv_app_usd_rate_v5',
+      EUR_RATE: 'bcv_app_eur_rate_v5',
+      USDT_RATE: 'bcv_app_usdt_rate_v5',
+      CNY_RATE: 'bcv_app_cny_rate_v5',
+      TRY_RATE: 'bcv_app_try_rate_v5',
+      RUB_RATE: 'bcv_app_rub_rate_v5',
+      BASE_CURR: 'bcv_app_base_curr_v5',
+      RATE_META: 'bcv_app_rate_meta_v5',
+      VALOR_DATE: 'bcv_app_valor_date_v5',
+      CACHE_DATE: 'bcv_app_cache_date_v5',
+      IS_MANUAL: 'bcv_app_is_manual_v5',
+      HISTORY: 'bcv_app_history_v5',
+      THEME: 'bcv_app_theme_v5'
+    };
+
+    const parsedSavedUsd = parseFloat(localStorage.getItem(STORAGE_KEYS.USD_RATE));
+    const parsedSavedEur = parseFloat(localStorage.getItem(STORAGE_KEYS.EUR_RATE));
+    const parsedSavedUsdt = parseFloat(localStorage.getItem(STORAGE_KEYS.USDT_RATE));
+
+    let state = {
+      usdRate: (!isNaN(parsedSavedUsd) && parsedSavedUsd > 0) ? parsedSavedUsd : null,
+      eurRate: (!isNaN(parsedSavedEur) && parsedSavedEur > 0) ? parsedSavedEur : null,
+      usdtRate: (!isNaN(parsedSavedUsdt) && parsedSavedUsdt > 0) ? parsedSavedUsdt : null,
+      cnyRate: parseFloat(localStorage.getItem(STORAGE_KEYS.CNY_RATE)) || null,
+      tryRate: parseFloat(localStorage.getItem(STORAGE_KEYS.TRY_RATE)) || null,
+      rubRate: parseFloat(localStorage.getItem(STORAGE_KEYS.RUB_RATE)) || null,
+      baseCurrency: localStorage.getItem(STORAGE_KEYS.BASE_CURR) || 'USD', // 'USD' | 'EUR'
+      isManual: localStorage.getItem(STORAGE_KEYS.IS_MANUAL) === 'true',
+      lastUpdated: localStorage.getItem(STORAGE_KEYS.RATE_META) || 'Consultando hoja BCVBINANCE...',
+      valorDate: localStorage.getItem(STORAGE_KEYS.VALOR_DATE) || 'En vivo desde hoja BCVBINANCE',
+      activeTab: 'converter',
+      calcExpression: '',
+      calcValue: 0,
+      calcDirection: 'DIVISA_TO_VES', // 'DIVISA_TO_VES' | 'VES_TO_DIVISA'
+      mixTotalCurrency: 'USD', // 'USD' | 'VES'
+      mixPaidCurrency: 'USD',  // 'USD' | 'VES'
+      splitChangeMode: false,
+      history: JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]')
+    };
+
+    function getActiveRate() {
+      if (state.baseCurrency === 'EUR') return state.eurRate || state.usdRate || 0;
+      return state.usdRate || state.eurRate || 0;
+    }
+
+    function getSettlementUsdRate() {
+      return state.usdRate || state.usdtRate || state.eurRate || 0;
+    }
+
+    // =========================================================================
+    // 3. SINCRONIZACIÓN EN VIVO VÍA JSONP (GOOGLE SHEETS BCVBINANCE)
+    // =========================================================================
+    let isFetchingRates = false;
+
+    function applyFetchedRates(result, isManualOverride = false) {
+      if (!result) return;
+      if (typeof result.usd === 'number' && result.usd > 0) state.usdRate = result.usd;
+      if (typeof result.eur === 'number' && result.eur > 0) state.eurRate = result.eur;
+      if (typeof result.usdt === 'number' && result.usdt > 0) state.usdtRate = result.usdt;
+      if (typeof result.cny === 'number' && result.cny > 0) state.cnyRate = result.cny;
+      if (typeof result.tryRate === 'number' && result.tryRate > 0) state.tryRate = result.tryRate;
+      if (typeof result.rub === 'number' && result.rub > 0) state.rubRate = result.rub;
+
+      state.isManual = isManualOverride;
+
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const dateStr = now.toLocaleDateString('es-VE', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+
+      state.lastUpdated = isManualOverride
+        ? `Ajustado ${timeStr} • Manual`
+        : `Actualizado ${timeStr} • ${result.source || 'BCVBINANCE'}`;
+
+      if (result.valorDate) {
+        state.valorDate = result.valorDate;
+      } else if (!isManualOverride) {
+        state.valorDate = `Sincronizado: ${dateStr.charAt(0).toUpperCase() + dateStr.slice(1)}`;
+      }
+
+      if (state.usdRate) localStorage.setItem(STORAGE_KEYS.USD_RATE, state.usdRate.toString());
+      if (state.eurRate) localStorage.setItem(STORAGE_KEYS.EUR_RATE, state.eurRate.toString());
+      if (state.usdtRate) localStorage.setItem(STORAGE_KEYS.USDT_RATE, state.usdtRate.toString());
+      if (state.cnyRate) localStorage.setItem(STORAGE_KEYS.CNY_RATE, state.cnyRate.toString());
+      if (state.tryRate) localStorage.setItem(STORAGE_KEYS.TRY_RATE, state.tryRate.toString());
+      if (state.rubRate) localStorage.setItem(STORAGE_KEYS.RUB_RATE, state.rubRate.toString());
+      localStorage.setItem(STORAGE_KEYS.IS_MANUAL, state.isManual ? 'true' : 'false');
+      localStorage.setItem(STORAGE_KEYS.RATE_META, state.lastUpdated);
+      localStorage.setItem(STORAGE_KEYS.VALOR_DATE, state.valorDate);
+      localStorage.setItem(STORAGE_KEYS.CACHE_DATE, now.toISOString());
+
+      updateRateUI();
+      recalculateAll();
+    }
+
+    function fetchBCVRate(manualTrigger = false) {
+      if (state.isManual && !manualTrigger) {
+        updateRateUI();
+        return;
+      }
+      if (isFetchingRates) return;
+
+      isFetchingRates = true;
+      const refreshIcon = document.getElementById('refresh-icon');
+      if (refreshIcon) refreshIcon.classList.add('animate-spin');
+
+      const jsonpUrl = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=responseHandler:bcvCallback&sheet=${encodeURIComponent(SHEET_NAME)}&range=A1:L10&_t=${Date.now()}`;
+
+      const oldScript = document.getElementById('bcvJsonpScript');
+      if (oldScript) oldScript.remove();
+
+      const timeoutId = setTimeout(() => {
+        if (!isFetchingRates) return;
+        isFetchingRates = false;
+        if (refreshIcon) refreshIcon.classList.remove('animate-spin');
+        if (manualTrigger) {
+          showToast('Tiempo de espera agotado al consultar la hoja BCV', 'warning');
+        }
+      }, 10000);
+
+      window.bcvCallback = function(data) {
+        clearTimeout(timeoutId);
+        isFetchingRates = false;
+        if (refreshIcon) refreshIcon.classList.remove('animate-spin');
+
+        try {
+          if (!data || data.status === 'error') {
+            throw new Error(data?.errors?.[0]?.message || 'Respuesta inválida de Google Sheets');
+          }
+
+          const rows = data.table?.rows || [];
+          const r1 = rows[0]?.c || [];
+          const r4 = rows[3]?.c || [];
+
+          const usd = typeof r1[2]?.v === 'number' ? r1[2].v : parseFloat(r1[2]?.v);
+          const eur = typeof r1[9]?.v === 'number' ? r1[9].v : parseFloat(r1[9]?.v);
+          const usdt = typeof r4[2]?.v === 'number' ? r4[2].v : parseFloat(r4[2]?.v);
+
+          if (!(usd > 0) && !(eur > 0) && !(usdt > 0)) {
+            throw new Error('No se encontraron tasas válidas en la hoja');
+          }
+
+          applyFetchedRates({
+            usd: usd > 0 ? usd : state.usdRate,
+            eur: eur > 0 ? eur : state.eurRate,
+            usdt: usdt > 0 ? usdt : state.usdtRate,
+            source: 'Google Sheets (BCVBINANCE)'
+          }, false);
+
+          if (manualTrigger) {
+            showToast(`Tasa actualizada: Bs. ${formatNumber(getActiveRate(), 2)}`, 'success');
+          }
+        } catch (err) {
+          console.error('Error procesando bcvCallback:', err);
+          if (manualTrigger) {
+            showToast('No se pudo actualizar la tasa en este momento', 'warning');
+          }
+        }
+      };
+
+      const script = document.createElement('script');
+      script.id = 'bcvJsonpScript';
+      script.src = jsonpUrl;
+      script.onerror = function() {
+        if (!isFetchingRates) return;
+        clearTimeout(timeoutId);
+        isFetchingRates = false;
+        if (refreshIcon) refreshIcon.classList.remove('animate-spin');
+        if (manualTrigger) {
+          showToast('Error de red al consultar la tasa BCV', 'warning');
+        }
+      };
+
+      document.head.appendChild(script);
+    }
+
+    function switchBaseCurrency(curr) {
+      state.baseCurrency = curr;
+      localStorage.setItem(STORAGE_KEYS.BASE_CURR, curr);
+      updateRateUI();
+      recalculateAll();
+    }
+
+    function updateRateUI() {
+      const rate = getActiveRate();
+      const displayRate = document.getElementById('display-rate');
+      const lastUpdatedText = document.getElementById('last-updated-text');
+      const valorDateText = document.getElementById('valor-date-text');
+      const manualBadge = document.getElementById('manual-badge');
+      const sourceLabel = document.getElementById('rate-source-label');
+      const unitLabel = document.getElementById('rate-unit-label');
+      const btnUsd = document.getElementById('btn-curr-usd');
+      const btnEur = document.getElementById('btn-curr-eur');
+
+      document.getElementById('bcv-val-eur').textContent = state.eurRate ? formatNumber(state.eurRate, 2) : '--,--';
+      document.getElementById('bcv-val-cny').textContent = state.cnyRate ? formatNumber(state.cnyRate, 2) : '--';
+      document.getElementById('bcv-val-try').textContent = state.tryRate ? formatNumber(state.tryRate, 2) : '--';
+      document.getElementById('bcv-val-rub').textContent = state.rubRate ? formatNumber(state.rubRate, 2) : '--';
+      document.getElementById('bcv-val-usd').textContent = state.usdRate ? formatNumber(state.usdRate, 2) : '--,--';
+
+      displayRate.textContent = rate > 0 ? formatNumber(rate, 2) : '--,--';
+      lastUpdatedText.textContent = state.lastUpdated;
+      valorDateText.textContent = state.valorDate;
+      unitLabel.textContent = `1 ${state.baseCurrency} =`;
+
+      if (state.baseCurrency === 'USD') {
+        btnUsd.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500 text-slate-950 transition';
+        btnEur.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold text-slate-300 hover:text-white transition';
+      } else {
+        btnEur.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500 text-slate-950 transition';
+        btnUsd.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold text-slate-300 hover:text-white transition';
+      }
+
+      if (state.isManual) {
+        manualBadge.classList.remove('hidden');
+        sourceLabel.textContent = 'Modo Tasa Manual';
+      } else {
+        manualBadge.classList.add('hidden');
+        sourceLabel.textContent = 'En vivo • BCVBINANCE';
+      }
+
+      updateCalcLabels();
+    }
+
+    // Actualización automática cada 30 segundos, al volver a la pestaña o al enfocar la app
+    setInterval(() => {
+      if (!state.isManual) fetchBCVRate(false);
+    }, 30 * 1000);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && !state.isManual) {
+        fetchBCVRate(false);
+      }
+    });
+
+    window.addEventListener('focus', () => {
+      if (!state.isManual) fetchBCVRate(false);
+    });
+
+    // =========================================================================
+    // 4. MODAL DE EDICIÓN MANUAL O PEGADO DIRECTO DE BLOQUE BCV
+    // =========================================================================
+    function openRateModal() {
+      const modal = document.getElementById('rate-modal');
+      const input = document.getElementById('manual-rate-input');
+      const pasteArea = document.getElementById('bcv-raw-paste-input');
+      document.getElementById('modal-curr-label').textContent = state.baseCurrency;
+      input.value = getActiveRate();
+      pasteArea.value = '';
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => input.focus(), 100);
+    }
+
+    function parsePastedBCVBlock(rawText) {
+      const parsed = extractRatesFromBCVPayload(rawText);
+      if (!parsed) return;
+      const targetVal = state.baseCurrency === 'EUR' ? parsed.eur : parsed.usd;
+      if (targetVal) {
+        document.getElementById('manual-rate-input').value = targetVal;
+      }
+    }
+
+    function closeRateModal() {
+      const modal = document.getElementById('rate-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function saveManualRate() {
+      const pastedText = document.getElementById('bcv-raw-paste-input').value.trim();
+      const parsedFromPaste = pastedText ? extractRatesFromBCVPayload(pastedText) : null;
+
+      const val = parseFloat(document.getElementById('manual-rate-input').value);
+      if (!val || isNaN(val) || val <= 0) {
+        showToast('Ingresa una tasa válida mayor a 0', 'warning');
+        return;
+      }
+
+      const payload = parsedFromPaste || {
+        usd: state.baseCurrency === 'USD' ? val : state.usdRate,
+        eur: state.baseCurrency === 'EUR' ? val : state.eurRate,
+        cny: state.cnyRate,
+        tryRate: state.tryRate,
+        rub: state.rubRate,
+        valorDate: state.valorDate
+      };
+
+      if (!parsedFromPaste) {
+        if (state.baseCurrency === 'EUR') payload.eur = val;
+        else payload.usd = val;
+      }
+
+      applyFetchedRates(payload, true);
+      closeRateModal();
+      showToast(`Tasa ${state.baseCurrency} actualizada: Bs. ${formatNumber(getActiveRate(), 4)}`, 'success');
+    }
+
+    function restoreAutoRate() {
+      state.isManual = false;
+      localStorage.setItem(STORAGE_KEYS.IS_MANUAL, 'false');
+      closeRateModal();
+      fetchBCVRate(true);
+    }
+
+    // =========================================================================
+    // 5. CALCULADORA ARITMÉTICA COMPLETA + CONVERSIÓN BCV EN VIVO
+    // =========================================================================
+    function toggleCalcDirection() {
+      state.calcDirection = state.calcDirection === 'DIVISA_TO_VES' ? 'VES_TO_DIVISA' : 'DIVISA_TO_VES';
+      updateCalcLabels();
+      updateCalcDisplay();
+    }
+
+    function updateCalcLabels() {
+      const currSymbol = state.baseCurrency === 'EUR' ? '€' : '$';
+      const dirLabel = document.getElementById('calc-dir-label');
+      const primSym = document.getElementById('calc-primary-symbol');
+      const secSym = document.getElementById('calc-secondary-symbol');
+
+      if (state.calcDirection === 'DIVISA_TO_VES') {
+        dirLabel.textContent = `${state.baseCurrency} → Bs.`;
+        primSym.textContent = currSymbol;
+        secSym.textContent = 'Bs.';
+      } else {
+        dirLabel.textContent = `Bs. → ${state.baseCurrency}`;
+        primSym.textContent = 'Bs.';
+        secSym.textContent = currSymbol;
+      }
+    }
+
+    function evaluateMathExpression(expr) {
+      if (!expr) return 0;
+      try {
+        // Soporta porcentajes tipo "100+16%" -> "100+(100*0.16)" o "50%" -> "(50/100)"
+        let sanitized = expr
+          .replace(/×/g, '*')
+          .replace(/÷/g, '/')
+          .replace(/−/g, '-')
+          .replace(/[^0-9+\-*/.%()]/g, '');
+
+        // Eliminar operadores sueltos al final para evaluación en vivo sin errores
+        sanitized = sanitized.replace(/[+\-*/.]+$/, '');
+        if (!sanitized) return 0;
+
+        // Convertir porcentajes
+        sanitized = sanitized.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
+
+        const result = Function(`"use strict"; return (${sanitized})`)();
+        return (typeof result === 'number' && isFinite(result)) ? result : 0;
+      } catch {
+        return state.calcValue || 0;
+      }
+    }
+
+    function calcAppend(token) {
+      const operators = ['+', '-', '*', '/'];
+      const lastChar = state.calcExpression.slice(-1);
+
+      if (operators.includes(token)) {
+        if (!state.calcExpression && token !== '-') return;
+        if (operators.includes(lastChar)) {
+          state.calcExpression = state.calcExpression.slice(0, -1) + token;
+          updateCalcDisplay();
+          return;
+        }
+      }
+
+      if (token === '.') {
+        const parts = state.calcExpression.split(/[+\-*/]/);
+        const currentNum = parts[parts.length - 1];
+        if (currentNum.includes('.')) return;
+        if (!currentNum) state.calcExpression += '0';
+      }
+
+      state.calcExpression += token;
+      updateCalcDisplay();
+    }
+
+    function calcBackspace() {
+      state.calcExpression = state.calcExpression.slice(0, -1);
+      updateCalcDisplay();
+    }
+
+    function calcClear() {
+      state.calcExpression = '';
+      state.calcValue = 0;
+      updateCalcDisplay();
+    }
+
+    function calcEquals() {
+      if (!state.calcExpression) return;
+      const val = evaluateMathExpression(state.calcExpression);
+      state.calcValue = val;
+      state.calcExpression = Number(val.toFixed(4)).toString();
+      updateCalcDisplay();
+    }
+
+    function calcQuickAdd(amount) {
+      if (!state.calcExpression) {
+        state.calcExpression = amount.toString();
+      } else {
+        state.calcExpression += `+${amount}`;
+      }
+      updateCalcDisplay();
+    }
+
+    function calcApplyTax() {
+      const current = evaluateMathExpression(state.calcExpression);
+      if (current <= 0) return;
+      const withTax = current * 1.16;
+      state.calcExpression = Number(withTax.toFixed(2)).toString();
+      updateCalcDisplay();
+      showToast('IVA 16% sumado al cálculo', 'info');
+    }
+
+    function updateCalcDisplay() {
+      const rate = getActiveRate();
+      const val = evaluateMathExpression(state.calcExpression);
+      state.calcValue = val;
+
+      const exprEl = document.getElementById('calc-expression');
+      const primEl = document.getElementById('calc-primary-display');
+      const secEl = document.getElementById('calc-secondary-display');
+
+      const prettyExpr = state.calcExpression
+        .replace(/\*/g, '×')
+        .replace(/\//g, '÷')
+        .replace(/-/g, '−');
+
+      exprEl.textContent = prettyExpr || '0';
+      primEl.textContent = formatNumber(val, 2);
+
+      const converted = state.calcDirection === 'DIVISA_TO_VES' ? val * rate : val / rate;
+      secEl.textContent = formatNumber(converted, 2);
+    }
+
+    function copyCalcResult() {
+      const converted = document.getElementById('calc-secondary-display').textContent;
+      copyToClipboard(converted);
+      showToast(`Resultado copiado: ${converted}`, 'success');
+    }
+
+    function sendToMixedPayment() {
+      const val = state.calcValue;
+      const usdRate = getSettlementUsdRate();
+      if (val && val > 0 && usdRate > 0) {
+        if (state.calcDirection === 'DIVISA_TO_VES') {
+          setMixedTotalCurrency('USD');
+          const usdAmount = state.baseCurrency === 'EUR' && state.eurRate
+            ? (val * state.eurRate) / usdRate
+            : val;
+          document.getElementById('mix-total').value = usdAmount.toFixed(2);
+        } else {
+          setMixedTotalCurrency('VES');
+          document.getElementById('mix-total').value = val.toFixed(2);
+        }
+        calculateMixedPayment();
+      }
+      switchTab('mixed');
+    }
+
+    // =========================================================================
+    // 6. CALCULADORA DE PAGOS MIXTOS Y VUELTOS
+    // =========================================================================
+    function setMixedTotalCurrency(curr) {
+      state.mixTotalCurrency = curr;
+      const btnUsd = document.getElementById('btn-total-usd');
+      const btnVes = document.getElementById('btn-total-ves');
+      const symbol = document.getElementById('mix-total-symbol');
+
+      if (curr === 'USD') {
+        btnUsd.className = 'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm transition';
+        btnVes.className = 'px-2.5 py-1 rounded-lg text-xs font-extrabold text-slate-500 dark:text-slate-400 transition';
+        symbol.textContent = '$';
+      } else {
+        btnVes.className = 'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm transition';
+        btnUsd.className = 'px-2.5 py-1 rounded-lg text-xs font-extrabold text-slate-500 dark:text-slate-400 transition';
+        symbol.textContent = 'Bs.';
+      }
+      calculateMixedPayment();
+    }
+
+    function setMixedPaidCurrency(curr) {
+      state.mixPaidCurrency = curr;
+      const btnUsd = document.getElementById('btn-paid-usd');
+      const btnVes = document.getElementById('btn-paid-ves');
+      const symbol = document.getElementById('mix-paid-symbol');
+      const quickBills = document.getElementById('mix-quick-bills');
+
+      if (curr === 'USD') {
+        btnUsd.className = 'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-sm transition';
+        btnVes.className = 'px-2.5 py-1 rounded-lg text-xs font-extrabold text-slate-500 dark:text-slate-400 transition';
+        symbol.textContent = '$';
+        quickBills.classList.remove('hidden');
+      } else {
+        btnVes.className = 'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-sm transition';
+        btnUsd.className = 'px-2.5 py-1 rounded-lg text-xs font-extrabold text-slate-500 dark:text-slate-400 transition';
+        symbol.textContent = 'Bs.';
+        quickBills.classList.add('hidden');
+      }
+      calculateMixedPayment();
+    }
+
+    function setQuickPaid(amount) {
+      document.getElementById('mix-paid').value = amount;
+      calculateMixedPayment();
+    }
+
+    function toggleChangeMode() {
+      state.splitChangeMode = !state.splitChangeMode;
+      const box = document.getElementById('change-split-controls');
+      const btn = document.getElementById('btn-change-mode');
+      if (state.splitChangeMode) {
+        box.classList.remove('hidden');
+        btn.textContent = 'Ocultar vuelto combinado';
+      } else {
+        box.classList.add('hidden');
+        btn.textContent = 'Dar vuelto combinado';
+        document.getElementById('mix-change-usd-given').value = '';
+      }
+      calculateMixedPayment();
+    }
+
+    function calculateMixedPayment() {
+      const rate = getSettlementUsdRate();
+      const totalRaw = parseFloat(document.getElementById('mix-total').value) || 0;
+      const paidRaw = parseFloat(document.getElementById('mix-paid').value) || 0;
+
+      const equivEl = document.getElementById('mix-total-equiv');
+      const resVesEl = document.getElementById('mix-res-ves');
+      const resUsdEl = document.getElementById('mix-res-usd');
+
+      if (!rate || rate <= 0) {
+        equivEl.textContent = 'Esperando tasa del día...';
+        resVesEl.textContent = 'Bs. --,--';
+        resUsdEl.textContent = '$ --.--';
+        return;
+      }
+
+      // Convertir todo a base USD y base VES para precisión
+      const totalUSD = state.mixTotalCurrency === 'USD' ? totalRaw : totalRaw / rate;
+      const totalVES = state.mixTotalCurrency === 'VES' ? totalRaw : totalRaw * rate;
+
+      // Mostrar equivalencia del total
+      if (state.mixTotalCurrency === 'USD') {
+        equivEl.textContent = `Equivale a: Bs. ${formatNumber(totalVES, 2)} (Tasa USD)`;
+      } else {
+        equivEl.textContent = `Equivale a: $ ${formatNumber(totalUSD, 2)} (Tasa USD)`;
+      }
+
+      const paidUSD = state.mixPaidCurrency === 'USD' ? paidRaw : paidRaw / rate;
+      const diffUSD = totalUSD - paidUSD;
+      const diffVES = diffUSD * rate;
+      const card = document.getElementById('mix-result-card');
+      const badge = document.getElementById('mix-result-badge');
+      const pill = document.getElementById('mix-status-pill');
+      const changeBox = document.getElementById('change-helper-box');
+
+      // Tolerancia de 0.005 USD para evitar -0.00 por redondeo flotante
+      if (Math.abs(diffUSD) < 0.005 && totalUSD > 0) {
+        // CUENTA EXACTA
+        card.className = 'rounded-2xl p-4 bg-gradient-to-br from-emerald-500/20 to-teal-500/15 border border-emerald-500/40 transition-all';
+        badge.className = 'text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400';
+        badge.textContent = '¡Cuenta Saldada Exacta!';
+        pill.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950';
+        pill.textContent = 'Completado';
+        resVesEl.textContent = 'Bs. 0,00';
+        resUsdEl.textContent = '$ 0.00';
+        changeBox.classList.add('hidden');
+      } else if (diffUSD >= 0) {
+        // FALTA POR PAGAR
+        card.className = 'rounded-2xl p-4 bg-gradient-to-br from-blue-500/15 to-indigo-500/10 border border-blue-500/30 transition-all';
+        badge.className = 'text-xs font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400';
+        badge.textContent = 'Restante por pagar';
+        pill.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-700 dark:text-blue-300';
+        pill.textContent = 'Falta abonar';
+        resVesEl.textContent = `Bs. ${formatNumber(Math.max(0, diffVES), 2)}`;
+        resUsdEl.textContent = `$ ${formatNumber(Math.max(0, diffUSD), 2)}`;
+        changeBox.classList.add('hidden');
+      } else {
+        // HAY VUELTO (PAGARON DE MÁS)
+        const changeUSD = Math.abs(diffUSD);
+        const changeVES = Math.abs(diffVES);
+
+        card.className = 'rounded-2xl p-4 bg-gradient-to-br from-amber-500/20 to-orange-500/10 border border-amber-500/40 transition-all';
+        badge.className = 'text-xs font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400';
+        badge.textContent = 'Vuelto a entregar';
+        pill.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-slate-950';
+        pill.textContent = 'Sobrepago';
+
+        resVesEl.textContent = `Bs. ${formatNumber(changeVES, 2)}`;
+        resUsdEl.textContent = `$ ${formatNumber(changeUSD, 2)}`;
+        changeBox.classList.remove('hidden');
+
+        // Cálculo de vuelto combinado ($ + Bs)
+        const usdGiven = parseFloat(document.getElementById('mix-change-usd-given').value) || 0;
+        const remChangeUSD = Math.max(0, changeUSD - usdGiven);
+        const remChangeVES = remChangeUSD * rate;
+        document.getElementById('mix-change-ves-rem').textContent = `Bs. ${formatNumber(remChangeVES, 2)}`;
+      }
+    }
+
+    function clearMixed() {
+      document.getElementById('mix-total').value = '';
+      document.getElementById('mix-paid').value = '';
+      document.getElementById('mix-change-usd-given').value = '';
+      calculateMixedPayment();
+    }
+
+    function recalculateAll() {
+      updateCalcDisplay();
+      calculateMixedPayment();
+    }
+
+    // =========================================================================
+    // 7. COPIAR RESUMEN WHATSAPP Y PORTAPAPELES
+    // =========================================================================
+    function copyValue(inputId, label) {
+      const val = document.getElementById(inputId).value;
+      if (!val) {
+        showToast('No hay monto para copiar', 'warning');
+        return;
+      }
+      copyToClipboard(val);
+      showToast(`Monto en ${label} copiado: ${val}`, 'success');
+    }
+
+    function copyWhatsAppSummary() {
+      const rate = getSettlementUsdRate();
+      if (!rate || rate <= 0) {
+        showToast('Esperando tasa actualizada para generar el resumen', 'warning');
+        return;
+      }
+      const totalRaw = parseFloat(document.getElementById('mix-total').value) || 0;
+      if (totalRaw <= 0) {
+        showToast('Ingresa el total de la cuenta primero', 'warning');
+        return;
+      }
+      const paidRaw = parseFloat(document.getElementById('mix-paid').value) || 0;
+      const totalUSD = state.mixTotalCurrency === 'USD' ? totalRaw : totalRaw / rate;
+      const totalVES = state.mixTotalCurrency === 'VES' ? totalRaw : totalRaw * rate;
+      const paidUSD = state.mixPaidCurrency === 'USD' ? paidRaw : paidRaw / rate;
+      const paidVES = state.mixPaidCurrency === 'VES' ? paidRaw : paidRaw * rate;
+      const diffUSD = totalUSD - paidUSD;
+      const diffVES = diffUSD * rate;
+
+      let statusLine = '';
+      if (Math.abs(diffUSD) < 0.005) {
+        statusLine = `✅ *Estado:* Cuenta saldada exacta`;
+      } else if (diffUSD > 0) {
+        statusLine = `📌 *Restante por pagar:*\n   • *Bs. ${formatNumber(diffVES, 2)}*\n   • ($ ${formatNumber(diffUSD, 2)})`;
+      } else {
+        statusLine = `🔄 *Vuelto a entregar:*\n   • *Bs. ${formatNumber(Math.abs(diffVES), 2)}*\n   • ($ ${formatNumber(Math.abs(diffUSD), 2)})`;
+      }
+
+      const summary = [
+        `🧾 *RESUMEN DE PAGO MIXTO*`,
+        `💱 *Tasa BCV:* Bs. ${formatNumber(rate, 2)}`,
+        `━━━━━━━━━━━━━━━━━━`,
+        `💰 *Total Cuenta:* $${formatNumber(totalUSD, 2)} (Bs. ${formatNumber(totalVES, 2)})`,
+        `💵 *Abonado:* ${state.mixPaidCurrency === 'USD' ? `$${formatNumber(paidUSD, 2)}` : `Bs. ${formatNumber(paidVES, 2)}`}`,
+        statusLine,
+        `━━━━━━━━━━━━━━━━━━`,
+        `_Calculado con Calculadora BCV_`
+      ].join('\n');
+
+      copyToClipboard(summary);
+      showToast('Resumen listo para pegar en WhatsApp', 'success');
+    }
+
+    function copyToClipboard(text) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+      } catch (err) {
+        console.error('Error al copiar:', err);
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // =========================================================================
+    // 8. HISTORIAL DE CÁLCULOS DEL DÍA
+    // =========================================================================
+    function saveConversionToHistory() {
+      const val = state.calcValue;
+      if (!val || val <= 0) {
+        showToast('Realiza un cálculo primero para guardar', 'warning');
+        return;
+      }
+      const rate = getActiveRate();
+      const converted = state.calcDirection === 'DIVISA_TO_VES' ? val * rate : val / rate;
+      const currSym = state.baseCurrency === 'EUR' ? '€' : '$';
+      const title = state.calcDirection === 'DIVISA_TO_VES'
+        ? `${currSym}${formatNumber(val, 2)} → Bs. ${formatNumber(converted, 2)}`
+        : `Bs. ${formatNumber(val, 2)} → ${currSym}${formatNumber(converted, 2)}`;
+
+      addHistoryItem({
+        type: 'Calculadora BCV',
+        title,
+        detail: `Tasa ${state.baseCurrency}: Bs. ${formatNumber(rate, 4)}`,
+        time: new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })
+      });
+      showToast('Cálculo guardado en historial', 'success');
+    }
+
+    function saveMixedToHistory() {
+      const rate = getSettlementUsdRate();
+      if (!rate || rate <= 0) {
+        showToast('Esperando tasa actualizada para guardar', 'warning');
+        return;
+      }
+      const totalRaw = parseFloat(document.getElementById('mix-total').value) || 0;
+      if (totalRaw <= 0) {
+        showToast('Ingresa el total de la cuenta primero', 'warning');
+        return;
+      }
+      const paidRaw = parseFloat(document.getElementById('mix-paid').value) || 0;
+      const totalUSD = state.mixTotalCurrency === 'USD' ? totalRaw : totalRaw / rate;
+      const paidUSD = state.mixPaidCurrency === 'USD' ? paidRaw : paidRaw / rate;
+      const diffUSD = totalUSD - paidUSD;
+      const diffVES = diffUSD * rate;
+
+      const statusText = diffUSD >= 0
+        ? `Falta: Bs. ${formatNumber(diffVES, 2)} ($${formatNumber(diffUSD, 2)})`
+        : `Vuelto: Bs. ${formatNumber(Math.abs(diffVES), 2)} ($${formatNumber(Math.abs(diffUSD), 2)})`;
+
+      addHistoryItem({
+        type: 'Pago Mixto',
+        title: `Total $${formatNumber(totalUSD, 2)} | Abono ${state.mixPaidCurrency === 'USD' ? '$' : 'Bs.'}${formatNumber(paidRaw, 2)}`,
+        detail: `${statusText} • Tasa ${formatNumber(rate, 2)}`,
+        time: new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })
+      });
+      showToast('Pago mixto guardado en historial', 'success');
+    }
+
+    function addHistoryItem(item) {
+      state.history.unshift(item);
+      if (state.history.length > 30) state.history.pop();
+      localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(state.history));
+      document.getElementById('history-badge').classList.remove('hidden');
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const container = document.getElementById('history-list');
+      if (state.history.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white dark:bg-slate-800/50 rounded-3xl p-8 text-center border border-slate-200/70 dark:border-slate-800">
+            <i class="ph-duotone ph-receipt text-4xl text-slate-400 mb-2"></i>
+            <p class="text-sm font-bold text-slate-600 dark:text-slate-300">Aún no hay cálculos guardados</p>
+            <p class="text-xs text-slate-400 mt-1">Tus conversiones y pagos mixtos aparecerán aquí.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.history.map((item, index) => `
+        <div class="bg-white dark:bg-slate-800/70 rounded-2xl p-3.5 border border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 mb-0.5">
+              <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md ${item.type === 'Pago Mixto' ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'}">
+                ${item.type}
+              </span>
+              <span class="text-[11px] text-slate-400 font-mono">${item.time}</span>
+            </div>
+            <div class="text-sm font-extrabold font-mono text-slate-800 dark:text-white truncate">${item.title}</div>
+            <div class="text-xs text-slate-500 dark:text-slate-400 truncate">${item.detail}</div>
+          </div>
+          <button onclick="copyHistoryItem(${index})" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 text-slate-500 hover:text-emerald-500 shrink-0 active:scale-95 transition" title="Copiar">
+            <i class="ph-bold ph-copy text-base"></i>
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function copyHistoryItem(index) {
+      const item = state.history[index];
+      if (!item) return;
+      copyToClipboard(`${item.type}: ${item.title} (${item.detail})`);
+      showToast('Registro copiado al portapapeles', 'success');
+    }
+
+    function clearHistory() {
+      state.history = [];
+      localStorage.removeItem(STORAGE_KEYS.HISTORY);
+      document.getElementById('history-badge').classList.add('hidden');
+      renderHistory();
+      showToast('Historial borrado', 'info');
+    }
+
+    // =========================================================================
+    // 9. NAVEGACIÓN, TEMA OSCURO/CLARO Y UTILIDADES
+    // =========================================================================
+    function switchTab(tab) {
+      state.activeTab = tab;
+      const views = ['converter', 'mixed', 'history'];
+      views.forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        const nav = document.getElementById(`nav-${v}`);
+        if (v === tab) {
+          el.classList.remove('hidden');
+          nav.classList.add('text-emerald-600', 'dark:text-emerald-400', 'font-bold');
+          nav.classList.remove('text-slate-400', 'dark:text-slate-500', 'font-semibold');
+        } else {
+          el.classList.add('hidden');
+          nav.classList.remove('text-emerald-600', 'dark:text-emerald-400', 'font-bold');
+          nav.classList.add('text-slate-400', 'dark:text-slate-500', 'font-semibold');
+        }
+      });
+
+      if (tab === 'history') {
+        document.getElementById('history-badge').classList.add('hidden');
+        renderHistory();
+      }
+    }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const icon = document.getElementById('theme-icon');
+      const isDark = html.classList.toggle('dark');
+      localStorage.setItem(STORAGE_KEYS.THEME, isDark ? 'dark' : 'light');
+      icon.className = isDark ? 'ph-bold ph-sun text-lg' : 'ph-bold ph-moon text-lg';
+    }
+
+    function initTheme() {
+      const savedTheme = localStorage.getItem(STORAGE_KEYS.THEME);
+      const html = document.documentElement;
+      const icon = document.getElementById('theme-icon');
+      if (savedTheme === 'light') {
+        html.classList.remove('dark');
+        icon.className = 'ph-bold ph-moon text-lg';
+      } else {
+        html.classList.add('dark');
+        icon.className = 'ph-bold ph-sun text-lg';
+      }
+    }
+
+    function formatNumber(num, decimals = 2) {
+      if (isNaN(num)) return '0,00';
+      return num.toLocaleString('es-VE', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+      });
+    }
+
+    let toastTimer = null;
+    function showToast(msg, type = 'success') {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-message');
+      const toastIcon = document.getElementById('toast-icon');
+
+      toastMsg.textContent = msg;
+      if (type === 'warning') {
+        toastIcon.className = 'ph-fill ph-warning-circle text-amber-400 text-xl shrink-0';
+      } else if (type === 'info') {
+        toastIcon.className = 'ph-fill ph-info text-blue-400 text-xl shrink-0';
+      } else {
+        toastIcon.className = 'ph-fill ph-check-circle text-emerald-400 text-xl shrink-0';
+      }
+
+      toast.classList.remove('opacity-0', '-translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', '-translate-y-2');
+        toast.classList.remove('opacity-100', 'translate-y-0');
+      }, 2800);
+    }
+
+    // =========================================================================
+    // 10. INICIALIZACIÓN AL CARGAR LA PÁGINA
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+      initTheme();
+      updateRateUI();
+      renderHistory();
+      fetchBCVRate(false);
+    });
+  </script>
+</body>
+</html>
